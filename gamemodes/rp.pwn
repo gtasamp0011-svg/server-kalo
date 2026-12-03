@@ -14,6 +14,24 @@
 
 #include <a_samp>
 
+// ID Fraksi
+#define FRAKSI_WARGA        0
+#define FRAKSI_POLISI       1
+#define FRAKSI_EMS          2
+#define FRAKSI_PEMERINTAH   3
+
+// Variabel Player
+new PlayerFraksi[MAX_PLAYERS];
+new PlayerRank[MAX_PLAYERS];
+new bool:PlayerDuty[MAX_PLAYERS];
+new bool:PlayerDiborgol[MAX_PLAYERS];
+
+// Koordinat Markas / Duty (GANTI X, Y, Z dengan koordinat lu!)
+new Float:PosPolisi[3]      = { 1555.0, -1675.0, 16.0 }; // Contoh: LSPD
+new Float:PosEMS[3]         = { 1172.0, -1323.0, 15.0 }; // Contoh: All Saints Hospital
+new Float:PosPemerintah[3]  = { 1481.0, -1772.0, 18.0 }; // Contoh: City Hall
+new Float:PosPenjara[3]     = { 264.0, 77.0, 1001.0 };   // Interior penjara (Interior 6)
+
 // ---------------------------------------------------------------
 // Konfigurasi
 // ---------------------------------------------------------------
@@ -344,6 +362,14 @@ public OnPlayerConnect(playerid)
     ResetPlayerData(playerid);
     SendClientMessage(playerid, COL_INFO, "Selamat datang di server RP Dev.");
     return 1;
+
+    PlayerFraksi[playerid] = FRAKSI_WARGA;
+    PlayerRank[playerid] = 0;
+    PlayerDuty[playerid] = false;
+    PlayerDiborgol[playerid] = false;
+    return 1;
+
+
 }
 
 public OnPlayerDisconnect(playerid, reason)
@@ -512,6 +538,220 @@ public OnPlayerText(playerid, text[])
 public OnPlayerCommandText(playerid, cmdtext[])
 {
     if (!pData[playerid][pLogged])
+public OnPlayerCommandText(playerid, cmdtext[])
+{
+    new cmd[32], tmp[32], idx;
+    cmd = strtok_simple(cmdtext, idx);
+
+    // ==========================================
+    // 1. HELP COMMAND
+    // ==========================================
+    if (strcmp(cmd, "/help", true) == 0)
+    {
+        SendClientMessage(playerid, 0x00FF00FF, "=== DAFTAR PERINTAH SERVER ===");
+        SendClientMessage(playerid, 0xFFFFFFFF, "Umum: /help, /idfraksi");
+
+        if (PlayerFraksi[playerid] == FRAKSI_POLISI)
+        {
+            SendClientMessage(playerid, 0x3399FFFF, "[POLISI]: /duty, /borgol [id], /lepasborgol [id], /penjara [id], /r [pesan]");
+        }
+        else if (PlayerFraksi[playerid] == FRAKSI_EMS)
+        {
+            SendClientMessage(playerid, 0xFF6666FF, "[EMS]: /duty, /heal [id], /r [pesan]");
+        }
+        else if (PlayerFraksi[playerid] == FRAKSI_PEMERINTAH)
+        {
+            SendClientMessage(playerid, 0xFFFF00FF, "[PEMERINTAH]: /duty, /pengumuman [pesan], /r [pesan]");
+        }
+
+        if (IsPlayerAdmin(playerid)) // RCON Admin
+        {
+            SendClientMessage(playerid, 0xFF0000FF, "[ADMIN RCON]: /setfraksi [id] [1:Polisi | 2:EMS | 3:Pem | 0:Warga]");
+        }
+        return 1;
+    }
+
+    // ==========================================
+    // 2. ADMIN: SET FRAKSI (Login RCON dulu: /rcon login [pass])
+    // ==========================================
+    if (strcmp(cmd, "/setfraksi", true) == 0)
+    {
+        if (!IsPlayerAdmin(playerid)) return SendClientMessage(playerid, 0xFF0000FF, "Kamu bukan Admin RCON!");
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /setfraksi [playerid] [0-3]");
+        new targetid = strval(tmp);
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Kode Fraksi: 0=Warga, 1=Polisi, 2=EMS, 3=Pemerintah");
+        new fraksiid = strval(tmp);
+
+        if (!IsPlayerConnected(targetid)) return SendClientMessage(playerid, 0xFF0000FF, "Player tidak online!");
+        if (fraksiid < 0 || fraksiid > 3) return SendClientMessage(playerid, 0xFF0000FF, "ID Fraksi hanya 0 sampai 3!");
+
+        PlayerFraksi[targetid] = fraksiid;
+        PlayerDuty[targetid] = false;
+        SendClientMessage(playerid, 0x00FF00FF, "Berhasil mengatur fraksi player.");
+        SendClientMessage(targetid, 0x00FF00FF, "Admin telah mengatur fraksi kamu! Ketik /help untuk cek CMD.");
+        return 1;
+    }
+
+    // ==========================================
+    // 3. DUTY (POLISI, EMS, PEMERINTAH)
+    // ==========================================
+    if (strcmp(cmd, "/duty", true) == 0)
+    {
+        if (PlayerFraksi[playerid] == FRAKSI_WARGA)
+            return SendClientMessage(playerid, 0xFF0000FF, "Kamu hanya warga biasa!");
+
+        if (!PlayerDuty[playerid])
+        {
+            PlayerDuty[playerid] = true;
+            if (PlayerFraksi[playerid] == FRAKSI_POLISI)
+            {
+                SetPlayerSkin(playerid, 280); // Skin Polisi
+                SetPlayerColor(playerid, 0x2641FEFF); // Biru Polisi
+                GivePlayerWeapon(playerid, WEAPON_NIGHTSTICK, 1);
+                GivePlayerWeapon(playerid, WEAPON_DEAGLE, 100);
+                SendClientMessageToAll(0x2641FEFF, "[SAPD] Seorang petugas kepolisian kini sedang bertugas (On-Duty).");
+            }
+            else if (PlayerFraksi[playerid] == FRAKSI_EMS)
+            {
+                SetPlayerSkin(playerid, 274); // Skin Dokter/Paramedis
+                SetPlayerColor(playerid, 0xFF6347FF); // Merah Muda EMS
+                SendClientMessageToAll(0xFF6347FF, "[SAMD] Petugas medis kini sedang bertugas (On-Duty).");
+            }
+            else if (PlayerFraksi[playerid] == FRAKSI_PEMERINTAH)
+            {
+                SetPlayerSkin(playerid, 147); // Skin Jas Pemerintah
+                SetPlayerColor(playerid, 0xFFD700FF); // Emas Pemerintah
+                SendClientMessageToAll(0xFFD700FF, "[GOV] Pejabat pemerintah kini sedang bertugas (On-Duty).");
+            }
+        }
+        else
+        {
+            PlayerDuty[playerid] = false;
+            SetPlayerSkin(playerid, 0); // Ganti ke skin warga default
+            SetPlayerColor(playerid, 0xFFFFFFFF);
+            ResetPlayerWeapons(playerid);
+            SendClientMessage(playerid, 0xFFFF00FF, "Kamu sekarang Off-Duty.");
+        }
+        return 1;
+    }
+
+    // ==========================================
+    // 4. KHUSUS POLISI: /borgol, /lepasborgol, /penjara
+    // ==========================================
+    if (strcmp(cmd, "/borgol", true) == 0)
+    {
+        if (PlayerFraksi[playerid] != FRAKSI_POLISI || !PlayerDuty[playerid])
+            return SendClientMessage(playerid, 0xFF0000FF, "Khusus Polisi yang sedang On-Duty!");
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /borgol [playerid]");
+        new targetid = strval(tmp);
+
+        if (!IsPlayerConnected(targetid) || targetid == playerid)
+            return SendClientMessage(playerid, 0xFF0000FF, "Target tidak valid!");
+
+        new Float:x, Float:y, Float:z;
+        GetPlayerPos(targetid, x, y, z);
+        if (!IsPlayerInRangeOfPoint(playerid, 5.0, x, y, z))
+            return SendClientMessage(playerid, 0xFF0000FF, "Jarak terlalu jauh dengan tersangka!");
+
+        TogglePlayerControllable(targetid, false);
+        SetPlayerSpecialAction(targetid, SPECIAL_ACTION_CUFFED);
+        PlayerDiborgol[targetid] = true;
+        SendClientMessage(playerid, 0x00FF00FF, "Tersangka berhasil diborgol.");
+        SendClientMessage(targetid, 0xFF0000FF, "Kamu telah diborgol oleh Polisi!");
+        return 1;
+    }
+
+    if (strcmp(cmd, "/lepasborgol", true) == 0)
+    {
+        if (PlayerFraksi[playerid] != FRAKSI_POLISI || !PlayerDuty[playerid])
+            return SendClientMessage(playerid, 0xFF0000FF, "Khusus Polisi yang sedang On-Duty!");
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /lepasborgol [playerid]");
+        new targetid = strval(tmp);
+
+        if (!IsPlayerConnected(targetid)) return SendClientMessage(playerid, 0xFF0000FF, "Player tidak online!");
+
+        TogglePlayerControllable(targetid, true);
+        SetPlayerSpecialAction(targetid, SPECIAL_ACTION_NONE);
+        PlayerDiborgol[targetid] = false;
+        SendClientMessage(playerid, 0x00FF00FF, "Borgol dilepas.");
+        SendClientMessage(targetid, 0x00FF00FF, "Borgol kamu telah dilepas Polisi.");
+        return 1;
+    }
+
+    if (strcmp(cmd, "/penjara", true) == 0)
+    {
+        if (PlayerFraksi[playerid] != FRAKSI_POLISI || !PlayerDuty[playerid])
+            return SendClientMessage(playerid, 0xFF0000FF, "Khusus Polisi yang sedang On-Duty!");
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /penjara [playerid]");
+        new targetid = strval(tmp);
+
+        if (!IsPlayerConnected(targetid)) return SendClientMessage(playerid, 0xFF0000FF, "Player tidak online!");
+
+        TogglePlayerControllable(targetid, true);
+        SetPlayerSpecialAction(targetid, SPECIAL_ACTION_NONE);
+        PlayerDiborgol[targetid] = false;
+        SetPlayerInterior(targetid, 6);
+        SetPlayerPos(targetid, PosPenjara[0], PosPenjara[1], PosPenjara[2]);
+        SendClientMessage(targetid, 0xFF0000FF, "Kamu telah dimasukkan ke penjara oleh Polisi!");
+        SendClientMessage(playerid, 0x00FF00FF, "Tersangka berhasil dijebloskan ke penjara.");
+        return 1;
+    }
+
+    // ==========================================
+    // 5. KHUSUS EMS: /heal
+    // ==========================================
+    if (strcmp(cmd, "/heal", true) == 0)
+    {
+        if (PlayerFraksi[playerid] != FRAKSI_EMS || !PlayerDuty[playerid])
+            return SendClientMessage(playerid, 0xFF0000FF, "Khusus EMS yang sedang On-Duty!");
+
+        tmp = strtok_simple(cmdtext, idx);
+        if (!strlen(tmp)) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /heal [playerid]");
+        new targetid = strval(tmp);
+
+        if (!IsPlayerConnected(targetid)) return SendClientMessage(playerid, 0xFF0000FF, "Player tidak online!");
+
+        new Float:x, Float:y, Float:z;
+        GetPlayerPos(targetid, x, y, z);
+        if (!IsPlayerInRangeOfPoint(playerid, 5.0, x, y, z))
+            return SendClientMessage(playerid, 0xFF0000FF, "Dekati pasien terlebih dahulu!");
+
+        SetPlayerHealth(targetid, 100.0);
+        SendClientMessage(playerid, 0x00FF00FF, "Kamu berhasil menyembuhkan pasien.");
+        SendClientMessage(targetid, 0x00FF00FF, "Petugas EMS telah menyembuhkan luka kamu.");
+        return 1;
+    }
+
+    // ==========================================
+    // 6. KHUSUS PEMERINTAH: /pengumuman
+    // ==========================================
+    if (strcmp(cmd, "/pengumuman", true) == 0)
+    {
+        if (PlayerFraksi[playerid] != FRAKSI_PEMERINTAH || !PlayerDuty[playerid])
+            return SendClientMessage(playerid, 0xFF0000FF, "Khusus Pemerintah yang sedang On-Duty!");
+
+        if (strlen(cmdtext) <= 12) return SendClientMessage(playerid, 0xFFFF00FF, "Gunakan: /pengumuman [isi pesan]");
+
+        new msg[144], name[MAX_PLAYER_NAME];
+        GetPlayerName(playerid, name, sizeof(name));
+        format(msg, sizeof(msg), "[PENGUMUMAN PEMERINTAH - %s]: %s", name, cmdtext[12]);
+        SendClientMessageToAll(0xFFD700FF, msg);
+        return 1;
+    }
+
+    return 0;
+}
+
     {
         SendClientMessage(playerid, COL_RED, "Kamu harus login dulu.");
         return 1;
@@ -664,3 +904,22 @@ public OnPlayerCommandText(playerid, cmdtext[])
 
     return 0; // command tidak dikenal
 }
+stock strtok_simple(const string[], &index)
+{
+    new length = strlen(string);
+    while ((index < length) && (string[index] <= ' '))
+    {
+        index++;
+    }
+
+    new offset = index;
+    new result[32];
+    while ((index < length) && (string[index] > ' ') && ((index - offset) < (sizeof(result) - 1)))
+    {
+        result[index - offset] = string[index];
+        index++;
+    }
+    result[index - offset] = EOS;
+    return result;
+}
+
