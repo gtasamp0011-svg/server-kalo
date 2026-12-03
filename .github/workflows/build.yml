@@ -20,13 +20,14 @@ jobs:
           curl -L -o pawn.tar.gz https://github.com/pawn-lang/compiler/releases/download/v3.10.10/pawnc-3.10.10-linux.tar.gz
           mkdir -p pawn
           tar -xzf pawn.tar.gz -C pawn --strip-components=1
+          git clone --depth 1 https://github.com/pawn-lang/pawn-stdlib.git
           git clone --depth 1 https://github.com/pawn-lang/samp-stdlib.git
 
       - name: Compile
         run: |
           export LD_LIBRARY_PATH="$PWD/pawn/lib:$LD_LIBRARY_PATH"
           mkdir -p build
-          ./pawn/bin/pawncc gamemodes/rp.pwn -i"$PWD/samp-stdlib" -i"$PWD/pawn/include" -o"build/rp.amx"
+          ./pawn/bin/pawncc gamemodes/rp.pwn -i"$PWD/pawn-stdlib" -i"$PWD/samp-stdlib" -o"build/rp.amx"
 
       - name: Upload hasil kompilasi
         uses: actions/upload-artifact@v4
