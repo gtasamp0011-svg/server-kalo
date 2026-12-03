@@ -658,4 +658,9 @@ public OnPlayerCommandText(playerid, cmdtext[])
         ResetPlayerMoney(target);
         GivePlayerMoney(target, amount);
         SavePlayer(target);
-        SendC
+                SendClientMessage(playerid, COL_GREEN, "Uang pemain diubah.");
+        return 1;
+    }
+
+    return 0; // command tidak dikenal
+}
